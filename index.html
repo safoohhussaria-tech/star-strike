@@ -3,77 +3,86 @@
 <head>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <style> body { margin: 0; background: #000; overflow: hidden; } </style>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; font-family: sans-serif; }
+        #game-ui { position: absolute; top: 10px; left: 10px; color: white; font-size: 20px; z-index: 10; }
+    </style>
 </head>
 <body>
+    <div id="game-ui">Score: <span id="score">0</span></div>
 <script>
     const config = {
         type: Phaser.AUTO,
         width: window.innerWidth,
         height: window.innerHeight,
-        physics: { default: 'arcade', arcade: { debug: false } },
+        physics: { default: 'arcade' },
         scene: { preload: preload, create: create, update: update }
     };
 
     const game = new Phaser.Game(config);
+    let score = 0;
 
     function preload() {
-        this.load.image('ship', 'https://labs.phaser.io/assets/sprites/chu_jin.png');
-        this.load.image('bullet', 'https://labs.phaser.io/assets/sprites/purple_ball.png');
-        this.load.image('enemy', 'https://labs.phaser.io/assets/sprites/phaser-dude.png');
-        this.load.image('starfield', 'https://labs.phaser.io/assets/skies/space3.png');
+        // Realistic Background & Assets
+        this.load.image('battleground', 'https://labs.phaser.io/assets/skies/toxic.png');
+        this.load.image('gun', 'https://labs.phaser.io/assets/sprites/loopers/fire-base.png'); // Placeholder for gun
+        this.load.image('target', 'https://labs.phaser.io/assets/sprites/phaser-dude.png');
+        this.load.image('muzzleflash', 'https://labs.phaser.io/assets/particles/muzzleflash7.png');
     }
 
     function create() {
         Telegram.WebApp.ready();
-        Telegram.WebApp.expand();
+        this.add.image(window.innerWidth/2, window.innerHeight/2, 'battleground').setDisplaySize(window.innerWidth, window.innerHeight);
 
-        this.add.tileSprite(0, 0, window.innerWidth * 2, window.innerHeight * 2, 'starfield');
+        // THE GUN: Positioned at the bottom to look like you're holding it
+        this.gun = this.add.image(window.innerWidth / 2, window.innerHeight, 'gun').setOrigin(0.5, 1).setScale(2);
 
-        // Player
-        this.player = this.physics.add.image(window.innerWidth / 2, window.innerHeight - 80, 'ship');
-        this.player.setCollideWorldBounds(true);
+        this.targets = this.physics.add.group();
 
-        // Groups for bullets and enemies
-        this.bullets = this.physics.add.group();
-        this.enemies = this.physics.add.group();
-
-        // Spawn enemies every 1.5 seconds
+        // Spawn realistic targets
         this.time.addEvent({
-            delay: 1500,
+            delay: 1000,
             callback: () => {
                 let x = Phaser.Math.Between(50, window.innerWidth - 50);
-                let enemy = this.enemies.create(x, -50, 'enemy');
-                enemy.setVelocityY(200);
+                let target = this.targets.create(x, -50, 'target');
+                target.setVelocityY(250);
             },
             loop: true
         });
 
-        // Shooting logic
-        this.input.on('pointerdown', () => {
-            let bullet = this.bullets.create(this.player.x, this.player.y, 'bullet');
-            bullet.setVelocityY(-600);
-            if (Telegram.WebApp.HapticFeedback) Telegram.WebApp.HapticFeedback.impactOccurred('light');
+        // Shooting Mechanism
+        this.input.on('pointerdown', (pointer) => {
+            // Gun kickback animation
+            this.tweens.add({ targets: this.gun, y: window.innerHeight + 20, duration: 50, yoyo: true });
+            
+            // Check if we hit a target
+            let hit = this.physics.overlapRect(pointer.x, pointer.y, 10, 10);
+            this.targets.children.iterate((child) => {
+                if (child && Phaser.Geom.Intersects.RectangleToRectangle(new Phaser.Geom.Rectangle(pointer.x-20, pointer.y-20, 40, 40), child.getBounds())) {
+                    child.destroy();
+                    score += 10;
+                    document.getElementById('score').innerText = score;
+                }
+            });
         });
 
-        // Collision: Bullet hits Enemy
-        this.physics.add.overlap(this.bullets, this.enemies, (bullet, enemy) => {
-            bullet.destroy();
-            enemy.destroy();
-            // Here we would add an explosion effect later!
-        });
-
-        // Collision: Enemy hits Player
-        this.physics.add.overlap(this.player, this.enemies, () => {
-            Telegram.WebApp.showAlert("GAME OVER! Your ship was destroyed.");
-            this.scene.restart();
+        // Game Over Logic
+        this.physics.add.overlap(this.targets, this.gun, () => {
+            this.physics.pause();
+            const restartBtn = this.add.text(window.innerWidth/2, window.innerHeight/2, 'GAME OVER\nTAP TO RESTART', {
+                fontSize: '32px', fill: '#ff0000', align: 'center'
+            }).setOrigin(0.5).setInteractive();
+            
+            restartBtn.on('pointerdown', () => {
+                score = 0;
+                this.scene.restart();
+            });
         });
     }
 
     function update() {
-        if (this.input.activePointer.isDown) {
-            this.player.x = Phaser.Math.Linear(this.player.x, this.input.activePointer.x, 0.1);
-        }
+        // Gun follows your horizontal movement
+        this.gun.x = Phaser.Math.Linear(this.gun.x, this.input.activePointer.x, 0.2);
     }
 </script>
 </body>
