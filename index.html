@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style> body { margin: 0; background: #000; overflow: hidden; } </style>
+</head>
+<body>
+<script>
+    const config = {
+        type: Phaser.AUTO,
+        width: window.innerWidth,
+        height: window.innerHeight,
+        physics: { default: 'arcade', arcade: { debug: false } },
+        scene: { preload: preload, create: create, update: update }
+    };
+
+    const game = new Phaser.Game(config);
+
+    function preload() {
+        this.load.image('ship', 'https://labs.phaser.io/assets/sprites/chu_jin.png');
+        this.load.image('bullet', 'https://labs.phaser.io/assets/sprites/purple_ball.png');
+        this.load.image('enemy', 'https://labs.phaser.io/assets/sprites/phaser-dude.png');
+        this.load.image('starfield', 'https://labs.phaser.io/assets/skies/space3.png');
+    }
+
+    function create() {
+        Telegram.WebApp.ready();
+        Telegram.WebApp.expand();
+
+        this.add.tileSprite(0, 0, window.innerWidth * 2, window.innerHeight * 2, 'starfield');
+
+        // Player
+        this.player = this.physics.add.image(window.innerWidth / 2, window.innerHeight - 80, 'ship');
+        this.player.setCollideWorldBounds(true);
+
+        // Groups for bullets and enemies
+        this.bullets = this.physics.add.group();
+        this.enemies = this.physics.add.group();
+
+        // Spawn enemies every 1.5 seconds
+        this.time.addEvent({
+            delay: 1500,
+            callback: () => {
+                let x = Phaser.Math.Between(50, window.innerWidth - 50);
+                let enemy = this.enemies.create(x, -50, 'enemy');
+                enemy.setVelocityY(200);
+            },
+            loop: true
+        });
+
+        // Shooting logic
+        this.input.on('pointerdown', () => {
+            let bullet = this.bullets.create(this.player.x, this.player.y, 'bullet');
+            bullet.setVelocityY(-600);
+            if (Telegram.WebApp.HapticFeedback) Telegram.WebApp.HapticFeedback.impactOccurred('light');
+        });
+
+        // Collision: Bullet hits Enemy
+        this.physics.add.overlap(this.bullets, this.enemies, (bullet, enemy) => {
+            bullet.destroy();
+            enemy.destroy();
+            // Here we would add an explosion effect later!
+        });
+
+        // Collision: Enemy hits Player
+        this.physics.add.overlap(this.player, this.enemies, () => {
+            Telegram.WebApp.showAlert("GAME OVER! Your ship was destroyed.");
+            this.scene.restart();
+        });
+    }
+
+    function update() {
+        if (this.input.activePointer.isDown) {
+            this.player.x = Phaser.Math.Linear(this.player.x, this.input.activePointer.x, 0.1);
+        }
+    }
+</script>
+</body>
+</html>
