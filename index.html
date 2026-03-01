@@ -3,13 +3,9 @@
 <head>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <style>
-        body { margin: 0; background: #000; overflow: hidden; font-family: 'Courier New', Courier, monospace; }
-        #game-ui { position: absolute; top: 10px; left: 10px; color: #00ff00; font-size: 24px; z-index: 10; text-shadow: 2px 2px #000; }
-    </style>
+    <style> body { margin: 0; background: #000; overflow: hidden; } </style>
 </head>
 <body>
-    <div id="game-ui">KILLS: <span id="score">0</span></div>
 <script>
     const config = {
         type: Phaser.AUTO,
@@ -20,22 +16,23 @@
     };
 
     const game = new Phaser.Game(config);
-    let score = 0;
 
     function preload() {
-        // REALISTIC ASSETS
-        this.load.image('background', 'https://labs.phaser.io/assets/skies/space3.png');
-        this.load.image('gun', 'https://purepng.com/public/uploads/large/purepng.com-hands-holding-a-gun-fpg-perspectivehandsholdinggunshooting-1701528180479f64u4.png');
+        // This links to a real spaceship image instead of a box
+        this.load.image('ship', 'https://labs.phaser.io/assets/sprites/fmship.png');
         this.load.image('enemy', 'https://labs.phaser.io/assets/sprites/phaser-dude.png');
+        this.load.image('bullet', 'https://labs.phaser.io/assets/sprites/purple_ball.png');
     }
 
     function create() {
         Telegram.WebApp.ready();
-        this.add.image(window.innerWidth/2, window.innerHeight/2, 'background').setDisplaySize(window.innerWidth, window.innerHeight);
+        
+        // Create the player using the 'ship' image
+        this.player = this.physics.add.image(window.innerWidth / 2, window.innerHeight - 100, 'ship');
+        this.player.setCollideWorldBounds(true);
+        this.player.setScale(2); // Makes the ship look bigger and better
 
-        // THE GUN: Positioned at bottom center
-        this.gun = this.add.image(window.innerWidth / 2, window.innerHeight, 'gun').setOrigin(0.5, 1).setScale(0.8);
-
+        this.bullets = this.physics.add.group();
         this.enemies = this.physics.add.group();
 
         // Spawn enemies
@@ -44,43 +41,29 @@
             callback: () => {
                 let x = Phaser.Math.Between(50, window.innerWidth - 50);
                 let enemy = this.enemies.create(x, -50, 'enemy');
-                enemy.setVelocityY(200 + (score * 2)); // Gets faster as you kill
+                enemy.setVelocityY(200);
             },
             loop: true
         });
 
         // Shooting
-        this.input.on('pointerdown', (pointer) => {
-            // Gun kickback animation
-            this.tweens.add({ targets: this.gun, y: window.innerHeight + 30, duration: 50, yoyo: true });
-            
-            // Hit detection
-            this.enemies.children.iterate((child) => {
-                if (child && Phaser.Geom.Intersects.RectangleToRectangle(new Phaser.Geom.Rectangle(pointer.x-30, pointer.y-30, 60, 60), child.getBounds())) {
-                    child.destroy();
-                    score++;
-                    document.getElementById('score').innerText = score;
-                }
-            });
+        this.input.on('pointerdown', () => {
+            let bullet = this.bullets.create(this.player.x, this.player.y - 20, 'bullet');
+            bullet.setVelocityY(-500);
         });
 
-        // GAME OVER LOGIC
-        this.physics.add.overlap(this.enemies, this.gun, () => {
-            this.physics.pause();
-            let restartTxt = this.add.text(window.innerWidth/2, window.innerHeight/2, 'MISSION FAILED\n\nTAP TO RESTART', {
-                fontSize: '40px', fill: '#ff0000', align: 'center', backgroundColor: '#000'
-            }).setOrigin(0.5).setInteractive();
-            
-            restartTxt.on('pointerdown', () => {
-                score = 0;
-                this.scene.restart();
-            });
+        // Hit Detection
+        this.physics.add.overlap(this.bullets, this.enemies, (bullet, enemy) => {
+            bullet.destroy();
+            enemy.destroy();
         });
     }
 
     function update() {
-        // Move gun to follow your finger/tap
-        this.gun.x = Phaser.Math.Linear(this.gun.x, this.input.activePointer.x, 0.15);
+        // Move ship to follow touch
+        if (this.input.activePointer.isDown) {
+            this.player.x = Phaser.Math.Linear(this.player.x, this.input.activePointer.x, 0.2);
+        }
     }
 </script>
 </body>
